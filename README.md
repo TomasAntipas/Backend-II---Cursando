@@ -2,7 +2,7 @@
 
 API REST desarrollada con Node.js, Express y MongoDB para gestionar eventos y usuarios de una plataforma de eventos e inscripciones.
 
-El proyecto implementa una arquitectura modular por capas, MongoDB Atlas como base de datos y Mongoose para la persistencia. Incluye registro seguro de usuarios mediante bcrypt, autenticación con JSON Web Tokens (JWT) y manejo de sesiones mediante cookies HTTP.
+El proyecto implementa una arquitectura modular por capas, MongoDB Atlas como base de datos y Mongoose para la persistencia. Incluye registro seguro de usuarios mediante bcrypt, autenticación con JSON Web Tokens (JWT) y manejo de sesiones mediante cookies HTTP Only.
 
 ## Tecnologías utilizadas
 
@@ -196,6 +196,8 @@ Los eventos se almacenan en MongoDB mediante Mongoose.
 
 ## Endpoints disponibles
 
+La API cuenta con los siguientes endpoints:
+
 | Método | Endpoint | Descripción |
 |---|---|---|
 | GET | `/api/health` | Verifica el estado del servidor |
@@ -205,6 +207,92 @@ Los eventos se almacenan en MongoDB mediante Mongoose.
 | POST | `/api/sessions/login` | Inicia sesión y genera un JWT |
 | GET | `/api/sessions/current` | Obtiene los datos del usuario autenticado |
 | POST | `/api/sessions/logout` | Cierra la sesión y elimina la cookie |
+
+---
+
+## Health check
+
+### GET `/api/health`
+
+Permite verificar que el servidor se encuentra activo.
+
+**Request:** no requiere body.
+
+**Respuesta exitosa — 200 OK:**
+
+```json
+{
+  "status": "ok",
+  "message": "Servidor activo"
+}
+```
+
+## Eventos
+
+### GET `/api/events`
+
+Permite obtener todos los eventos almacenados en la base de datos.
+
+**Request:** no requiere body.
+
+**Respuesta exitosa — 200 OK:**
+
+```json
+{
+  "status": "success",
+  "payload": [
+    {
+      "_id": "ID_DEL_EVENTO",
+      "title": "Conferencia de Tecnología",
+      "description": "Encuentro sobre nuevas tecnologías",
+      "date": "2026-12-15T18:00:00.000Z",
+      "location": "Córdoba",
+      "capacity": 100,
+      "category": "Tecnología"
+    }
+  ]
+}
+```
+
+El campo `payload` contiene los eventos encontrados. Si no hay eventos, devuelve una colección vacía.
+
+### GET `/api/events/:id`
+
+Permite obtener un evento específico mediante su identificador de MongoDB.
+
+**Ejemplo de request:**
+
+```http
+GET /api/events/ID_DEL_EVENTO
+```
+
+**Respuesta exitosa — 200 OK:**
+
+```json
+{
+  "status": "success",
+  "payload": {
+    "_id": "ID_DEL_EVENTO",
+    "title": "Conferencia de Tecnología",
+    "description": "Encuentro sobre nuevas tecnologías",
+    "date": "2026-12-15T18:00:00.000Z",
+    "location": "Córdoba",
+    "capacity": 100,
+    "category": "Tecnología"
+  }
+}
+```
+
+**Respuesta cuando el evento no existe — 404 Not Found:**
+
+```json
+{
+  "status": "error",
+  "message": "Evento no encontrado"
+}
+```
+
+---
 
 ## Registro de usuarios
 
@@ -248,7 +336,7 @@ Permite registrar un nuevo usuario en la plataforma.
 }
 ```
 
-La contraseña no se incluye en la respuesta.
+La contraseña no se incluye en la respuesta y se almacena mediante un hash generado con bcrypt.
 
 ### Respuestas de error
 
@@ -292,4 +380,154 @@ La contraseña no se incluye en la respuesta.
 
 ### POST `/api/sessions/login`
 
-Permite iniciar sesión utilizando el
+Permite iniciar sesión utilizando el email y la contraseña registrados.
+
+**Body esperado:**
+
+```json
+{
+  "email": "tomas@example.com",
+  "password": "Prueba123"
+}
+```
+
+El sistema busca el usuario por email y compara la contraseña ingresada con el hash almacenado mediante bcrypt.
+
+Si las credenciales son correctas, genera un JWT con el siguiente payload:
+
+```json
+{
+  "id": "ID_DEL_USUARIO",
+  "email": "tomas@example.com",
+  "role": "user"
+}
+```
+
+El token se firma utilizando `JWT_SECRET` y su duración se configura mediante `JWT_EXPIRES_IN`.
+
+El JWT se almacena en una cookie llamada `currentUser`, configurada con:
+
+- `httpOnly: true`
+- `sameSite: "lax"`
+- `maxAge: 3600000`
+- `secure: true` únicamente en producción.
+
+**Respuesta exitosa — 200 OK:**
+
+```json
+{
+  "status": "success",
+  "message": "Login correcto"
+}
+```
+
+Además de la respuesta JSON, el servidor establece la cookie `currentUser`.
+
+**Respuesta de error — 401 Unauthorized:**
+
+```json
+{
+  "status": "error",
+  "message": "Credenciales inválidas"
+}
+```
+
+El mismo mensaje se utiliza cuando el email no existe o la contraseña es incorrecta, evitando revelar cuál de los datos falló.
+
+### GET `/api/sessions/current`
+
+Ruta protegida que permite consultar los datos del usuario autenticado.
+
+El middleware `auth` lee la cookie `currentUser`, verifica el JWT y guarda los datos del usuario en `req.user`.
+
+**Request:**
+
+```http
+GET /api/sessions/current
+```
+
+Se debe enviar la cookie `currentUser` obtenida al iniciar sesión.
+
+**Respuesta exitosa — 200 OK:**
+
+```json
+{
+  "status": "success",
+  "payload": {
+    "id": "ID_DEL_USUARIO",
+    "email": "tomas@example.com",
+    "role": "user"
+  }
+}
+```
+
+La respuesta contiene únicamente el identificador, email y rol del usuario autenticado. Nunca incluye la contraseña.
+
+**Respuesta de error — 401 Unauthorized:**
+
+```json
+{
+  "status": "error",
+  "message": "No autenticado"
+}
+```
+
+Se devuelve esta respuesta cuando no se envía la cookie o cuando el token es inválido o expiró.
+
+### POST `/api/sessions/logout`
+
+Permite cerrar la sesión del usuario eliminando la cookie `currentUser`.
+
+**Request:**
+
+```http
+POST /api/sessions/logout
+```
+
+**Respuesta exitosa — 200 OK:**
+
+```json
+{
+  "status": "success",
+  "message": "Sesión cerrada"
+}
+```
+
+El servidor elimina la cookie de autenticación mediante `clearCookie`.
+
+---
+
+## Seguridad implementada
+
+- Las contraseñas se almacenan mediante hash bcrypt, nunca en texto plano.
+- Las contraseñas no se incluyen en las respuestas de la API.
+- El JWT contiene únicamente `id`, `email` y `role`.
+- La clave de firma JWT se obtiene desde variables de entorno.
+- La cookie de autenticación utiliza `httpOnly`.
+- Las credenciales incorrectas generan un mensaje genérico.
+- Las rutas protegidas verifican la validez del token antes de permitir el acceso.
+- El archivo `.env` no debe subirse al repositorio.
+
+## Pruebas de autenticación
+
+Se verificaron los siguientes casos utilizando Thunder Client:
+
+1. Registro exitoso de un usuario.
+2. Inicio de sesión con credenciales correctas.
+3. Generación y almacenamiento de la cookie `currentUser`.
+4. Consulta de `/api/sessions/current` con cookie válida.
+5. Login con email inexistente.
+6. Login con contraseña incorrecta.
+7. Acceso a `/api/sessions/current` sin cookie.
+8. Acceso con token manipulado.
+9. Acceso con token expirado.
+10. Cierre de sesión mediante logout.
+11. Nuevo acceso a `/api/sessions/current` después del logout.
+
+## Repositorio
+
+Código fuente disponible en GitHub:
+
+[Backend II - Cursando](https://github.com/TomasAntipas/Backend-II---Cursando)
+
+Para ejecutar el proyecto localmente, es necesario configurar las variables de entorno propias y ejecutar `npm install`.
