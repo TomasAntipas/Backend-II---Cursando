@@ -13,7 +13,7 @@ const validEnvironments = ["development", "production", "test"];
 
 if (!validEnvironments.includes(NODE_ENV)) {
     throw new Error(
-    "NODE_ENV debe ser development, production o test."
+        "NODE_ENV debe ser development, production o test."
     );
 }
 
@@ -25,13 +25,18 @@ if (!MONGO_URL) {
 
 const JWT_SECRET = process.env.JWT_SECRET || "";
 
+if (!JWT_SECRET) {
+    throw new Error("La variable JWT_SECRET es obligatoria.");
+}
 
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "1h";
 
 const config = {
     PORT,
     NODE_ENV,
     MONGO_URL,
     JWT_SECRET,
+    JWT_EXPIRES_IN,
 };
 
 export default config;

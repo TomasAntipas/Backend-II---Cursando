@@ -1,9 +1,8 @@
 # Plataforma de Eventos e Inscripciones
 
-
 API REST desarrollada con Node.js, Express y MongoDB para gestionar eventos y usuarios de una plataforma de eventos e inscripciones.
 
-El proyecto utiliza una arquitectura modular por capas, MongoDB Atlas como base de datos y Mongoose para la persistencia. Incluye el registro seguro de usuarios mediante bcrypt.
+El proyecto implementa una arquitectura modular por capas, MongoDB Atlas como base de datos y Mongoose para la persistencia. Incluye registro seguro de usuarios mediante bcrypt, autenticación con JSON Web Tokens (JWT) y manejo de sesiones mediante cookies HTTP.
 
 ## Tecnologías utilizadas
 
@@ -13,6 +12,8 @@ El proyecto utiliza una arquitectura modular por capas, MongoDB Atlas como base 
 - MongoDB Atlas
 - Mongoose
 - bcrypt
+- jsonwebtoken
+- cookie-parser
 - dotenv
 - Nodemon
 
@@ -47,16 +48,20 @@ PORT=8080
 NODE_ENV=development
 MONGO_URL=
 JWT_SECRET=
+JWT_EXPIRES_IN=1h
 ```
 
+Descripción:
+
 - `PORT`: puerto en el que se ejecuta el servidor.
-- `NODE_ENV`: entorno de ejecución.
+- `NODE_ENV`: entorno de ejecución (`development`, `production` o `test`).
 - `MONGO_URL`: URI de conexión a MongoDB Atlas.
-- `JWT_SECRET`: variable reservada para futuras etapas de autenticación.
+- `JWT_SECRET`: clave secreta utilizada para firmar y verificar los tokens JWT.
+- `JWT_EXPIRES_IN`: tiempo de expiración del token JWT. Por ejemplo, `1h` representa una hora.
 
-Completar `MONGO_URL` con la URI correspondiente al cluster de MongoDB Atlas.
+La variable `JWT_SECRET` debe contener una clave segura y privada. No debe compartirse ni subirse al repositorio.
 
-**Importante:** no compartir ni subir el archivo `.env` al repositorio. Las credenciales deben mantenerse privadas.
+**Importante:** no subir el archivo `.env` a GitHub. El repositorio incluye `.env.example` como referencia para configurar las variables necesarias.
 
 ## Ejecución
 
@@ -108,9 +113,9 @@ Responsabilidades:
 - **Repositories:** coordinan el acceso a los datos.
 - **DAO:** ejecuta las operaciones de persistencia mediante Mongoose.
 - **Models:** definen los esquemas y modelos de MongoDB.
-- **Middlewares:** gestionan errores y rutas inexistentes.
+- **Middlewares:** gestionan errores, rutas inexistentes y autenticación.
 - **Config:** centraliza las variables de entorno y la conexión a la base de datos.
-- **Utils:** contiene funciones reutilizables, como el helper de bcrypt.
+- **Utils:** contiene funciones reutilizables para el hash de contraseñas y la generación y verificación de JWT.
 
 ## Estructura del proyecto
 
@@ -142,10 +147,12 @@ src/
 │   ├── Event.js
 │   └── User.js
 ├── middlewares/
+│   ├── auth.middleware.js
 │   ├── error.middleware.js
 │   └── notFound.middleware.js
 └── utils/
-    └── hash.js
+    ├── hash.js
+    └── jwt.js
 ```
 
 ## Modelos
@@ -170,7 +177,9 @@ Los roles permitidos son:
 
 El rol predeterminado es `user`. El registro público no permite modificarlo desde el body de la solicitud.
 
-El campo `password` está excluido de las consultas normales del modelo y nunca se devuelve en la respuesta del registro.
+El campo `password` está excluido de las consultas normales del modelo y nunca se devuelve en las respuestas HTTP.
+
+El esquema incorpora validaciones adicionales para los datos del usuario, como campos obligatorios, longitud mínima y formato del email.
 
 ### Event
 
@@ -193,7 +202,9 @@ Los eventos se almacenan en MongoDB mediante Mongoose.
 | GET | `/api/events` | Obtiene todos los eventos |
 | GET | `/api/events/:id` | Obtiene un evento por ID |
 | POST | `/api/sessions/register` | Registra un usuario |
-| POST | `/api/sessions/login` | Endpoint reservado para futuras etapas |
+| POST | `/api/sessions/login` | Inicia sesión y genera un JWT |
+| GET | `/api/sessions/current` | Obtiene los datos del usuario autenticado |
+| POST | `/api/sessions/logout` | Cierra la sesión y elimina la cookie |
 
 ## Registro de usuarios
 
@@ -277,42 +288,8 @@ La contraseña no se incluye en la respuesta.
 }
 ```
 
-### Seguridad de las contraseñas
+## Autenticación y sesiones
 
-Las contraseñas se procesan mediante la librería bcrypt antes de almacenarse en MongoDB.
+### POST `/api/sessions/login`
 
-El proceso de hash se encuentra centralizado en un helper reutilizable dentro de `src/utils/hash.js`.
-
-De esta manera:
-
-- No se almacenan contraseñas en texto plano.
-- Se utiliza bcrypt con 10 rondas de salt.
-- La contraseña no se devuelve en la respuesta HTTP.
-- El campo `password` está excluido de las consultas normales del modelo.
-
-## Pruebas realizadas
-
-Se verificaron los siguientes escenarios mediante Thunder Client:
-
-| Prueba | Resultado esperado | Estado |
-|---|---|---|
-| Registro exitoso | 201 Created | Correcto |
-| Campos obligatorios faltantes | 400 Bad Request | Correcto |
-| Email con formato inválido | 400 Bad Request | Correcto |
-| Email duplicado | 409 Conflict | Correcto |
-| Asignación automática del rol | `user` | Correcto |
-| Intento de modificar el rol desde el body | Se mantiene `user` | A verificar |
-| Almacenamiento de contraseña | Hash bcrypt en MongoDB | Correcto |
-| Respuesta sin contraseña | No expone el campo password | Correcto |
-
-## Persistencia de datos
-
-La aplicación utiliza MongoDB Atlas como base de datos y Mongoose como herramienta de modelado y persistencia.
-
-La conexión se configura mediante la variable de entorno `MONGO_URL`.
-
-La estructura separa el acceso a los datos mediante DAO y repositories, evitando que los controladores accedan directamente a los modelos.
-
-## Autor
-
-Proyecto desarrollado como parte del curso **Programación Backend II**.
+Permite iniciar sesión utilizando el

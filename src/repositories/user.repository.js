@@ -2,12 +2,12 @@
 import userDAO from "../dao/user.dao.js";
 
 class UserRepository {
-    async getByEmail(email) {
-    return userDAO.getByEmail(email);
+    async getByEmail(email, options = {}) {
+        return userDAO.getByEmail(email, options);
     }
 
     async create(userData) {
-    return userDAO.create(userData);
+        return userDAO.create(userData);
     }
 }
 
